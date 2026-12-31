@@ -1,4 +1,3 @@
-
 import os
 import time
 from datetime import datetime, timezone
@@ -8,17 +7,12 @@ from flask import Flask, request, jsonify
 
 app = Flask(__name__)
 
-# Only the EYO training website may submit through a browser.
 ALLOWED_ORIGIN = "https://roberagirma.github.io"
-
-# Configure this secret in Render, not in GitHub.
 RETRIEVAL_TOKEN = os.environ.get("RETRIEVAL_TOKEN")
 
 records = []
 next_id = 1
 lock = Lock()
-
-# Simple in-memory submission rate limit.
 requests_by_ip = {}
 
 
@@ -45,7 +39,6 @@ def submit():
     ip = request.remote_addr or "unknown"
     now = time.time()
 
-    # Allow at most 10 submissions per IP per minute.
     recent = [
         t for t in requests_by_ip.get(ip, [])
         if now - t < 60
@@ -60,18 +53,13 @@ def submit():
     data = request.get_json(silent=True) or {}
 
     job = str(data.get("job", "")).strip()
-    weight_value = data.get("weight")
+    weight = str(data.get("weight", "")).strip()
 
     if not job or len(job) > 50:
         return jsonify({"error": "Invalid fictional job category"}), 400
 
-    try:
-        weight = float(weight_value)
-    except (TypeError, ValueError):
-        return jsonify({"error": "Invalid test weight"}), 400
-
-    if not 1 <= weight <= 300:
-        return jsonify({"error": "Test weight out of range"}), 400
+    if not weight or len(weight) > 40:
+        return jsonify({"error": "Enter a weight value up to 40 characters"}), 400
 
     with lock:
         record = {
