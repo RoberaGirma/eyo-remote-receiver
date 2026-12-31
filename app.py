@@ -1,3 +1,4 @@
+
 import os
 import time
 from datetime import datetime, timezone
@@ -7,7 +8,12 @@ from flask import Flask, request, jsonify
 
 app = Flask(__name__)
 
-ALLOWED_ORIGIN = "https://roberagirma.github.io"
+# Authorized EYO training website origins
+ALLOWED_ORIGINS = {
+    "https://roberagirma.github.io",
+    "https://eyolabawereness.github.io"
+}
+
 RETRIEVAL_TOKEN = os.environ.get("RETRIEVAL_TOKEN")
 
 records = []
@@ -20,8 +26,8 @@ requests_by_ip = {}
 def add_cors_headers(response):
     origin = request.headers.get("Origin")
 
-    if origin == ALLOWED_ORIGIN:
-        response.headers["Access-Control-Allow-Origin"] = ALLOWED_ORIGIN
+    if origin in ALLOWED_ORIGINS:
+        response.headers["Access-Control-Allow-Origin"] = origin
         response.headers["Vary"] = "Origin"
         response.headers["Access-Control-Allow-Headers"] = "Content-Type"
         response.headers["Access-Control-Allow-Methods"] = "POST, OPTIONS"
@@ -33,9 +39,11 @@ def add_cors_headers(response):
 def submit():
     global next_id
 
+    # Handle browser CORS preflight request
     if request.method == "OPTIONS":
         return "", 204
 
+    # Rate limiting: maximum 10 submissions per IP per minute
     ip = request.remote_addr or "unknown"
     now = time.time()
 
@@ -50,17 +58,25 @@ def submit():
     recent.append(now)
     requests_by_ip[ip] = recent
 
+    # Read fictional training data
     data = request.get_json(silent=True) or {}
 
     job = str(data.get("job", "")).strip()
     weight = str(data.get("weight", "")).strip()
 
+    # Validate job category
     if not job or len(job) > 50:
-        return jsonify({"error": "Invalid fictional job category"}), 400
+        return jsonify({
+            "error": "Invalid fictional job category"
+        }), 400
 
+    # Validate weight field
     if not weight or len(weight) > 40:
-        return jsonify({"error": "Enter a weight value up to 40 characters"}), 400
+        return jsonify({
+            "error": "Enter a weight value up to 40 characters"
+        }), 400
 
+    # Save training record
     with lock:
         record = {
             "id": next_id,
@@ -80,18 +96,25 @@ def submit():
 
 @app.route("/records", methods=["GET"])
 def get_records():
+    # Require configured retrieval token
     if not RETRIEVAL_TOKEN:
-        return jsonify({"error": "Receiver not configured"}), 503
+        return jsonify({
+            "error": "Receiver not configured"
+        }), 503
 
     supplied_token = request.headers.get("Authorization", "")
 
     if supplied_token != f"Bearer {RETRIEVAL_TOKEN}":
-        return jsonify({"error": "Unauthorized"}), 401
+        return jsonify({
+            "error": "Unauthorized"
+        }), 401
 
     try:
         after_id = int(request.args.get("after", "0"))
     except ValueError:
-        return jsonify({"error": "Invalid record ID"}), 400
+        return jsonify({
+            "error": "Invalid record ID"
+        }), 400
 
     with lock:
         new_records = [
@@ -99,7 +122,9 @@ def get_records():
             if record["id"] > after_id
         ]
 
-    return jsonify({"records": new_records})
+    return jsonify({
+        "records": new_records
+    })
 
 
 @app.route("/", methods=["GET"])
@@ -111,4 +136,7 @@ def home():
 
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 10000)))
+    app.run(
+        host="0.0.0.0",
+        port=int(os.environ.get("PORT", 10000))
+    )
